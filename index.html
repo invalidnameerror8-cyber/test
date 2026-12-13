@@ -4862,9 +4862,11 @@ function buddyInp(){
  if(autoJ>0){autoJ--;o.jh=1}
  else if(t.gnd&&time%30===0&&((t.pushing&&Math.abs(dx)>20)||(pl.y<t.y-50&&Math.abs(pl.x-t.x)<60))){o.jp=1;o.jh=1;autoJ=25}
  return o}
+let PAUSED=false;
 function update(){
  fadeStep();
  if(FD.mode&&scene!=='play'){pressed={};return}
+ if(PAUSED){if(scene==='play'){pressed={};return}PAUSED=false}
  if(scene==='select'){st++;
   const ps=sel;if(pressed.ArrowLeft||pressed.KeyA)sel=Math.max(0,sel-1);if(pressed.ArrowRight||pressed.KeyD)sel=Math.min(5,sel+1);if(sel!==ps&&ANN[sel])sfx(ANN[sel]);
   if(pressed.ArrowUp||pressed.ArrowDown||pressed.KeyW||pressed.KeyS)assist^=1;
@@ -5490,8 +5492,12 @@ function drawTitleScreen(){
   if(T3.phase<2){if(T3.gate&&((st>>5)&1))C('PRESS ANY KEY',W/2,H-32,'#ffe14d','bold 16px monospace')}
   else if(t>=T3.m.duration&&((st>>5)&1))C('PRESS ENTER',W/2,H-32,'#ffe14d','bold 16px monospace');
   g.textAlign='left'}
+function pauseDraw(){if(!PAUSED||scene!=='play')return;g.fillStyle='rgba(0,0,0,.55)';g.fillRect(0,0,W,H);g.textAlign='center';g.textBaseline='middle';
+ g.font='bold 24px monospace';g.fillStyle='#000';g.fillText('PAUSE',W/2+2,H/2-18);g.fillStyle='#ffe14d';g.fillText('PAUSE',W/2,H/2-20);
+ g.font='bold 10px monospace';g.fillStyle='#000';g.fillText('P / Enter / tap: resume    R: restart    Esc: menu',W/2+1,H/2+19);g.fillStyle='#fff';g.fillText('P / Enter / tap: resume    R: restart    Esc: menu',W/2,H/2+18);
+ g.textAlign='left';g.textBaseline='top'}
 let last=0,acc=0;
-function loop(t){acc+=Math.min(t-last,100);last=t;while(acc>=1000/60){update();acc-=1000/60}draw();fadeDraw();requestAnimationFrame(loop)}
+function loop(t){acc+=Math.min(t-last,100);last=t;while(acc>=1000/60){update();acc-=1000/60}draw();pauseDraw();fadeDraw();requestAnimationFrame(loop)}
 Promise.all(SRC.concat([OBJ,ITS,OB1,EXS,SHS,SGS],XS,Object.values(BIMG),[AMYSRC]).map(s=>new Promise(r=>{const i=new Image();i.onload=()=>r(i);i.src=s}))).then(v=>{
  SS=v.slice(0,3);TT=v.slice(3,6);OS=v[6];ITI=v[7];OB1I=v[8];EXI=v[9];SHI=v[10];SGI=v[11];KNS=v.slice(12,15);MIS=v.slice(15,18);RAS=v.slice(18,21);BI={mzo:v[28],mob:v[21],egg:v[22],ball:v[23],chain:v[24],floor:v[25],eggs:v[26],ehz:v[27]};
  sonic=mk({A:SA,S:SS,rb:[7,15],rs:[9,20],dd:1,flyA:11,sg:0,nm:'SONIC'});
@@ -5537,9 +5543,9 @@ function hold(el,codes,onSet){const ids=new Set();
  const end=e=>{if(ids.delete(e.pointerId)&&!ids.size)set(false)};
  el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end);el.addEventListener('lostpointercapture',end)}
 hold(jp,['Space'],on=>bg(jp,on?'jumpOn':'jump'));
-// pause = Enter (start / confirm), S = Esc (back to menu), arrows = R (restart)
+// pause button = pause in a level / Enter in menus, S = Esc (back to menu), arrows = R (restart)
 const tg=(id,code)=>{const el=$(id);hold(el,[code],on=>el.classList.toggle('on',on))};
-tg('tcP','Enter');tg('tcS','Escape');tg('tcX','KeyR');
+tg('tcS','Escape');tg('tcX','KeyR');
 // stop the browser's own long-press menu / pinch-zoom / scroll on the controls
 tc.addEventListener('contextmenu',e=>e.preventDefault());
 document.addEventListener('gesturestart',e=>e.preventDefault());
@@ -5550,6 +5556,7 @@ const tap=code=>{key(code,true);setTimeout(()=>key(code,false),60)};
 cvs.addEventListener('pointerdown',e=>{
  e.preventDefault();
  const b=cvs.getBoundingClientRect(),x=(e.clientX-b.left)*W/b.width,y=(e.clientY-b.top)*H/b.height;
+ if(PAUSED){togglePause(false);return}
  if(typeof demo!=='undefined'&&demo){tap('Escape');return}
  if(scene==='title'){tap('Space');return}
  if(scene==='select'){
@@ -5566,6 +5573,20 @@ cvs.addEventListener('pointerdown',e=>{
 });
 document.addEventListener('selectstart',e=>e.preventDefault());
 document.addEventListener('dragstart',e=>e.preventDefault());
+
+// ---- pause ----
+function togglePause(force){
+ if(scene!=='play'||demo||FD.mode||(post&&post.st===2)||(mz&&mz.fin))return;
+ const to=typeof force==='boolean'?force:!PAUSED;if(to===PAUSED)return;PAUSED=to;
+ try{if(ma){if(PAUSED)ma.pause();else{const pr=ma.play();if(pr&&pr.catch)pr.catch(()=>{})}}}catch(e){}
+}
+addEventListener('keydown',e=>{if(e.repeat)return;
+ if(e.code==='KeyP'||(e.code==='Enter'&&scene==='play'&&!(post&&post.st===2)&&!(mz&&mz.fin)))togglePause();
+ else if(e.code==='KeyR'&&PAUSED)togglePause(false)});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)togglePause(true)});
+const pbtn=$('tcP');
+pbtn.addEventListener('pointerdown',e=>{e.preventDefault();pbtn.classList.add('on');if(scene==='play')togglePause();else tap('Enter')});
+const pbUp=()=>pbtn.classList.remove('on');pbtn.addEventListener('pointerup',pbUp);pbtn.addEventListener('pointercancel',pbUp);pbtn.addEventListener('pointerleave',pbUp);
 // release everything if the tab loses focus
 addEventListener('blur',()=>{setDirs(false,false,false,false);for(const c in down)key(c,false)});
 })();
